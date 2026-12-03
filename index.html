@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>音楽インターバル耳訓練</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen p-4">
+<div class="max-w-lg mx-auto">
+  <h1 class="text-2xl font-bold text-center mb-1 text-purple-400">音楽インターバル耳訓練</h1>
+  <p class="text-center text-sm text-gray-400 mb-4">音程・和音フラッシュカード · Web Audio API</p>
+
+  <!-- Score bar -->
+  <div class="bg-gray-800 rounded-xl p-3 mb-4 flex justify-between items-center">
+    <div class="text-sm">正解 <span id="scoreRight" class="text-green-400 font-bold">0</span> / 不正解 <span id="scoreWrong" class="text-red-400 font-bold">0</span></div>
+    <div class="text-sm text-gray-400">連続正解: <span id="streak" class="text-yellow-400 font-bold">0</span></div>
+    <button id="btnReset" class="text-xs bg-gray-600 hover:bg-gray-500 px-2 py-1 rounded" aria-label="リセット">Reset</button>
+  </div>
+
+  <!-- Mode selector -->
+  <div class="bg-gray-800 rounded-xl p-3 mb-4 flex gap-2 flex-wrap">
+    <span class="text-sm text-gray-400 self-center">モード:</span>
+    <label class="cursor-pointer"><input type="radio" name="playMode" value="sequential" checked class="accent-purple-500"> <span class="text-sm">順番（上行）</span></label>
+    <label class="cursor-pointer"><input type="radio" name="playMode" value="simultaneous" class="accent-purple-500"> <span class="text-sm">同時</span></label>
+    <label class="cursor-pointer"><input type="radio" name="playMode" value="descending" class="accent-purple-500"> <span class="text-sm">下行</span></label>
+  </div>
+
+  <!-- Card -->
+  <div class="bg-gradient-to-br from-purple-900 to-indigo-900 rounded-2xl p-6 mb-4 min-h-48 flex flex-col items-center justify-center" role="region" aria-label="音程カード" id="cardArea">
+    <div id="questionArea" class="text-center">
+      <div id="intervalName" class="text-3xl font-bold text-purple-300 mb-2"></div>
+      <div id="intervalJa" class="text-lg text-white mb-1"></div>
+      <div id="intervalSemitones" class="text-sm text-gray-400 mb-3"></div>
+      <button id="btnPlay" class="bg-purple-600 hover:bg-purple-500 px-6 py-3 rounded-xl font-bold flex items-center gap-2 mx-auto" aria-label="音を再生">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M6 4l12 6-12 6z"/></svg>
+        音を聴く
+      </button>
+    </div>
+    <div id="detailArea" class="hidden text-center w-full mt-4">
+      <div class="grid grid-cols-2 gap-3 text-sm">
+        <div class="bg-purple-900/60 rounded-xl p-3">
+          <div class="text-gray-400 text-xs mb-1">半音数</div>
+          <div id="detSemitones" class="text-2xl font-bold text-yellow-300"></div>
+        </div>
+        <div class="bg-purple-900/60 rounded-xl p-3">
+          <div class="text-gray-400 text-xs mb-1">別名</div>
+          <div id="detAlias" class="text-sm font-semibold text-green-300"></div>
+        </div>
+        <div class="bg-purple-900/60 rounded-xl col-span-2 p-3">
+          <div class="text-gray-400 text-xs mb-1">代表的な曲での例</div>
+          <div id="detExample" class="text-sm text-blue-300 italic"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Flip / answer buttons -->
+  <div class="flex gap-3 mb-3">
+    <button id="btnFlip" class="flex-1 bg-indigo-700 hover:bg-indigo-600 py-3 rounded-xl font-bold" aria-label="詳細を表示">詳細を表示</button>
+    <button id="btnPlayAgain" class="bg-gray-700 hover:bg-gray-600 px-4 py-3 rounded-xl" aria-label="もう一度再生">↺</button>
+  </div>
+  <div id="answerButtons" class="hidden flex gap-3 mb-3">
+    <button id="btnWrong" class="flex-1 bg-red-700 hover:bg-red-600 py-3 rounded-xl font-bold" aria-label="不正解">✗ 不正解</button>
+    <button id="btnCorrect" class="flex-1 bg-green-700 hover:bg-green-600 py-3 rounded-xl font-bold" aria-label="正解">✓ 正解</button>
+  </div>
+  <button id="btnNext" class="w-full bg-gray-700 hover:bg-gray-600 py-2 rounded-xl text-sm" aria-label="次へ">次の音程へ →</button>
+
+  <!-- Reference table -->
+  <details class="mt-6 bg-gray-800 rounded-xl">
+    <summary class="p-4 cursor-pointer text-sm text-gray-400 hover:text-white">音程一覧表を表示</summary>
+    <div class="p-4 overflow-x-auto">
+      <table class="text-xs w-full border-collapse">
+        <thead><tr class="text-gray-400"><th class="text-left p-1">音程</th><th class="p-1">半音</th><th class="text-left p-1">日本語</th><th class="text-left p-1">例</th></tr></thead>
+        <tbody id="refTable"></tbody>
+      </table>
+    </div>
+  </details>
+</div>
+
+<script>
+const INTERVALS = [
+  {name:"Unison", ja:"完全1度", semitones:0, alias:"同音", example:"同じ音"},
+  {name:"Minor 2nd", ja:"短2度", semitones:1, alias:"半音・小2度", example:"Jaws テーマ（2音反復）"},
+  {name:"Major 2nd", ja:"長2度", semitones:2, alias:"全音・大2度", example:"Happy Birthday（最初の2音）"},
+  {name:"Minor 3rd", ja:"短3度", semitones:3, alias:"小3度", example:"Smoke on the Water（冒頭）"},
+  {name:"Major 3rd", ja:"長3度", semitones:4, alias:"大3度", example:"When the Saints Go Marching In"},
+  {name:"Perfect 4th", ja:"完全4度", semitones:5, alias:"完4", example:"Here Comes the Bride（冒頭）"},
+  {name:"Tritone", ja:"三全音", semitones:6, alias:"増4度 / 減5度", example:"The Simpsons テーマ"},
+  {name:"Perfect 5th", ja:"完全5度", semitones:7, alias:"完5", example:"Twinkle Twinkle（Sol）"},
+  {name:"Minor 6th", ja:"短6度", semitones:8, alias:"小6度", example:"The Entertainer"},
+  {name:"Major 6th", ja:"長6度", semitones:9, alias:"大6度", example:"My Bonnie Lies Over the Ocean"},
+  {name:"Minor 7th", ja:"短7度", semitones:10, alias:"小7度", example:"Somewhere（最初の2音）"},
+  {name:"Major 7th", ja:"長7度", semitones:11, alias:"大7度", example:"Take On Me（冒頭）"},
+  {name:"Octave", ja:"完全8度", semitones:12, alias:"オクターブ", example:"Somewhere Over the Rainbow（冒頭）"}
+];
+
+let current = null, flipped = false;
+let scores = JSON.parse(localStorage.getItem('intervalScores') || '{"right":0,"wrong":0,"streak":0}');
+let audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playNote(freq, startTime, duration, ctx) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.type = 'triangle';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.4, startTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+  osc.start(startTime); osc.stop(startTime + duration + 0.05);
+}
+
+function midiToFreq(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
+
+function playInterval(semitones, mode) {
+  const ctx = getAudioCtx();
+  const baseNote = 60; // C4
+  const f1 = midiToFreq(baseNote);
+  const f2 = midiToFreq(baseNote + semitones);
+  const now = ctx.currentTime;
+  if (mode === 'simultaneous') {
+    playNote(f1, now, 1.5, ctx);
+    playNote(f2, now, 1.5, ctx);
+  } else if (mode === 'descending') {
+    playNote(f2, now, 0.8, ctx);
+    playNote(f1, now + 0.9, 0.8, ctx);
+  } else {
+    playNote(f1, now, 0.8, ctx);
+    playNote(f2, now + 0.9, 0.8, ctx);
+  }
+}
+
+function getMode() { return document.querySelector('input[name="playMode"]:checked').value; }
+
+function pickRandom() {
+  return INTERVALS[Math.floor(Math.random() * INTERVALS.length)];
+}
+
+function showCard(iv) {
+  flipped = false;
+  document.getElementById('intervalName').textContent = iv.name;
+  document.getElementById('intervalJa').textContent = iv.ja;
+  document.getElementById('intervalSemitones').textContent = `半音数: ${iv.semitones}`;
+  document.getElementById('detailArea').classList.add('hidden');
+  document.getElementById('answerButtons').classList.add('hidden');
+  document.getElementById('btnFlip').textContent = '詳細を表示';
+
+  document.getElementById('detSemitones').textContent = iv.semitones;
+  document.getElementById('detAlias').textContent = iv.alias;
+  document.getElementById('detExample').textContent = iv.example;
+}
+
+function updateScoreDisplay() {
+  document.getElementById('scoreRight').textContent = scores.right;
+  document.getElementById('scoreWrong').textContent = scores.wrong;
+  document.getElementById('streak').textContent = scores.streak;
+  localStorage.setItem('intervalScores', JSON.stringify(scores));
+}
+
+// Build reference table
+const refTbody = document.getElementById('refTable');
+INTERVALS.forEach(iv => {
+  const tr = document.createElement('tr');
+  tr.className = 'border-b border-gray-700';
+  tr.innerHTML = `<td class="p-1 font-mono text-purple-300">${iv.name}</td><td class="p-1 text-center text-yellow-300">${iv.semitones}</td><td class="p-1">${iv.ja}</td><td class="p-1 text-blue-300 italic">${iv.example}</td>`;
+  refTbody.appendChild(tr);
+});
+
+document.getElementById('btnPlay').addEventListener('click', () => { if (current) playInterval(current.semitones, getMode()); });
+document.getElementById('btnPlayAgain').addEventListener('click', () => { if (current) playInterval(current.semitones, getMode()); });
+document.getElementById('btnFlip').addEventListener('click', () => {
+  if (!flipped) {
+    flipped = true;
+    document.getElementById('detailArea').classList.remove('hidden');
+    document.getElementById('answerButtons').classList.remove('hidden');
+    document.getElementById('btnFlip').textContent = '詳細を隠す';
+  } else {
+    flipped = false;
+    document.getElementById('detailArea').classList.add('hidden');
+    document.getElementById('answerButtons').classList.add('hidden');
+    document.getElementById('btnFlip').textContent = '詳細を表示';
+  }
+});
+document.getElementById('btnCorrect').addEventListener('click', () => { scores.right++; scores.streak++; updateScoreDisplay(); current = pickRandom(); showCard(current); playInterval(current.semitones, getMode()); });
+document.getElementById('btnWrong').addEventListener('click', () => { scores.wrong++; scores.streak=0; updateScoreDisplay(); current = pickRandom(); showCard(current); playInterval(current.semitones, getMode()); });
+document.getElementById('btnNext').addEventListener('click', () => { current = pickRandom(); showCard(current); playInterval(current.semitones, getMode()); });
+document.getElementById('btnReset').addEventListener('click', () => { scores={right:0,wrong:0,streak:0}; updateScoreDisplay(); current = pickRandom(); showCard(current); });
+
+updateScoreDisplay();
+current = pickRandom();
+showCard(current);
+</script>
+</body>
+</html>
